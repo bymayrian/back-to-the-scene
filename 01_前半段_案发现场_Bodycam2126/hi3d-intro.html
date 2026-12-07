@@ -1,0 +1,1153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>回到案发现场 · BODYCAM 2126</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    user-select: none;
+  }
+  canvas#c {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+  /* 电影宽银幕遮幅黑边 */
+  #bars::before, #bars::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    height: 7vh;
+    background: #000;
+    z-index: 2;
+    pointer-events: none;
+  }
+  #bars::before { top: 0; border-bottom: 1px solid rgba(90, 220, 255, 0.14); }
+  #bars::after  { bottom: 0; border-top: 1px solid rgba(90, 220, 255, 0.14); }
+
+  /* 电影级无遮挡双行字幕（干净暗部柔光托底，无灰白杂色胶囊） */
+  #subWrap {
+    position: fixed;
+    left: 50%;
+    bottom: 9.6vh;
+    transform: translateX(-50%);
+    z-index: 4;
+    text-align: center;
+    pointer-events: none;
+    width: 100vw;
+    padding: 18px 0;
+    background: radial-gradient(ellipse 38% 48% at 50% 52%, rgba(2, 8, 16, 0.76) 0%, rgba(2, 8, 16, 0.34) 52%, rgba(2, 8, 16, 0) 95%);
+    opacity: 0;
+    transition: opacity 0.45s cubic-bezier(.22,1,.36,1);
+  }
+  #subWrap.on {
+    opacity: 1;
+  }
+  #sub {
+    color: #f2f8ff;
+    font-size: clamp(19px, 2.25vw, 31px);
+    font-weight: 500;
+    line-height: 1.68;
+    letter-spacing: 0.14em;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95), 0 0 22px rgba(0, 180, 255, 0.28);
+  }
+  #sub .hl {
+    color: #5ce6ff;
+    font-weight: 600;
+    text-shadow: 0 0 14px rgba(50, 220, 255, 0.75), 0 2px 10px rgba(0,0,0,0.9);
+  }
+  #sub .warn {
+    color: #ff647c;
+    font-weight: 600;
+    text-shadow: 0 0 14px rgba(255, 60, 95, 0.75), 0 2px 10px rgba(0,0,0,0.9);
+  }
+
+  /* 顶部控制按钮（置于遮幅黑边或安全区内，绝不与遥测文字重叠） */
+  .ctrl-btn {
+    background: rgba(3, 18, 26, 0.78);
+    color: #9eefff;
+    border: 1px solid rgba(90, 220, 255, 0.45);
+    padding: 6px 14px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: "PingFang SC", monospace;
+    letter-spacing: 0.14em;
+    backdrop-filter: blur(6px);
+    transition: all 0.2s;
+  }
+  .ctrl-btn:hover {
+    background: rgba(12, 68, 88, 0.85);
+    border-color: #7ff4ff;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(0, 210, 255, 0.35);
+  }
+  #ui {
+    position: fixed;
+    right: 24px;
+    top: calc(3.5vh - 14px);
+    z-index: 5;
+  }
+  #mute {
+    position: fixed;
+    left: 16px;
+    top: 84px;
+    padding: 5px 11px;
+    font-size: 12px;
+    z-index: 7;
+  }
+  /* 片头播放期间将音乐开关优雅置于左上遮幅栏，进入游戏后移至 84px 避开游戏左上角框 */
+  body.in-intro #mute {
+    left: 24px;
+    top: calc(3.5vh - 14px);
+  }
+
+  /* 开场标题屏 */
+  #start {
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    background: radial-gradient(ellipse at 50% 48%, #071622 0%, #02060b 65%, #000 100%);
+    cursor: pointer;
+    transition: opacity 0.6s ease;
+  }
+  #start .kicker {
+    font-family: "Courier New", monospace;
+    font-size: 12px;
+    letter-spacing: 0.42em;
+    color: #56cfe1;
+    margin-bottom: 18px;
+    opacity: 0.85;
+  }
+  #start .main-title {
+    font-size: clamp(38px, 6.2vw, 84px);
+    color: #fff;
+    font-weight: 600;
+    letter-spacing: 0.28em;
+    padding-left: 0.28em;
+    text-shadow: 0 0 28px rgba(0, 200, 255, 0.55), 0 0 60px rgba(0, 110, 255, 0.25);
+  }
+  #start .sub-en {
+    margin-top: 10px;
+    font-family: "Courier New", monospace;
+    font-size: 13px;
+    letter-spacing: 0.36em;
+    color: rgba(160, 225, 245, 0.65);
+  }
+  #start .cta {
+    margin-top: 42px;
+    padding: 10px 28px;
+    border: 1px solid rgba(90, 220, 255, 0.5);
+    color: #aeefff;
+    font-size: 14px;
+    letter-spacing: 0.28em;
+    padding-left: calc(28px + 0.28em);
+    background: rgba(6, 36, 52, 0.4);
+    box-shadow: 0 0 24px rgba(0, 190, 255, 0.18);
+    animation: pulseCta 2.2s ease-in-out infinite;
+  }
+  @keyframes pulseCta {
+    50% { border-color: rgba(140, 245, 255, 0.95); box-shadow: 0 0 32px rgba(0, 215, 255, 0.42); color: #fff; }
+  }
+
+  #game {
+    position: fixed;
+    inset: 0;
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: #000;
+    color: #fff;
+    z-index: -1;
+    transition: opacity 0.25s ease;
+  }
+  #game.active {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 6;
+  }
+  #game iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+</style>
+</head>
+<body class="in-intro">
+<canvas id="c"></canvas>
+<div id="bars"></div>
+<div id="subWrap"><div id="sub"></div></div>
+<div id="ui"><button id="skip" class="ctrl-btn">跳过片头 ▶</button></div>
+
+<div id="start">
+  <div class="kicker">EARTH ARCHIVE // 2126.11.08 · SECTOR 07</div>
+  <div class="main-title">回到案发现场</div>
+  <div class="sub-en">BODYCAM U-7741 · MEMORY RECONSTRUCTION</div>
+  <div class="cta">点击开启档案 ▶</div>
+</div>
+
+<div id="game"></div>
+<audio id="bgm" src="hi3d-bgm.mp3" loop preload="auto"></audio>
+<button id="mute" class="ctrl-btn">♪ 音乐 开</button>
+
+<script>
+const GAME_URL = "hi3d-game.html";
+const c = document.getElementById('c');
+const x = c.getContext('2d');
+const subWrap = document.getElementById('subWrap');
+const subEl = document.getElementById('sub');
+
+// 加载 3 张统一冷峻电影色调高清分镜底图（同时预热避免闪黑）
+function loadImg(src, fallback) {
+  const img = new Image();
+  if (fallback) img.onerror = () => { img.onerror = null; img.src = fallback; };
+  img.src = src;
+  return img;
+}
+const P1 = loadImg('hi3d-intro-p1.jpg', 'hi3d-shot1.png');
+const P2 = loadImg('hi3d-intro-p2.jpg', 'hi3d-shot2.png');
+const P3 = loadImg('hi3d-shot3.png');
+
+// 加载微距写实赛博蓝闪蝶贴图，并在离屏 Canvas 自动抠图拆分为【左翼 / 金属躯干触角 / 右翼】三骨骼部件
+const BFLY_RIG = { ready: false, left: null, right: null, body: null, size: 1024, pivotY: 500, hingeOffset: 26 };
+(function initButterflyRig() {
+  const raw = new Image();
+  raw.onload = () => {
+    const S = raw.naturalWidth || 1024;
+    BFLY_RIG.size = S;
+    BFLY_RIG.pivotY = Math.round(S * 0.49);
+    BFLY_RIG.hingeOffset = Math.round(S * 0.025);
+
+    const srcC = document.createElement('canvas');
+    srcC.width = srcC.height = S;
+    const sctx = srcC.getContext('2d', { willReadFrequently: true });
+    sctx.drawImage(raw, 0, 0, S, S);
+    const imgData = sctx.getImageData(0, 0, S, S);
+    const d = imgData.data;
+    const N = S * S;
+
+    // 1. 从四边做 Flood-Fill 精确识别外部纯黑背景，保留蝴蝶内部深色黑曜石甲壳与金属躯干不透明！
+    const bgMask = new Uint8Array(N);
+    const q = new Int32Array(N);
+    let qh = 0, qt = 0;
+    const isDarkBg = idx => {
+      const o = idx * 4;
+      return d[o] < 18 && d[o + 1] < 22 && d[o + 2] < 26;
+    };
+    for (let i = 0; i < S; i++) {
+      for (const idx of [i, (S - 1) * S + i, i * S, i * S + (S - 1)]) {
+        if (!bgMask[idx] && isDarkBg(idx)) { bgMask[idx] = 1; q[qt++] = idx; }
+      }
+    }
+    while (qh < qt) {
+      const cur = q[qh++];
+      const cx = cur % S, cy = (cur / S) | 0;
+      if (cx > 0     && !bgMask[cur - 1] && isDarkBg(cur - 1)) { bgMask[cur - 1] = 1; q[qt++] = cur - 1; }
+      if (cx < S - 1 && !bgMask[cur + 1] && isDarkBg(cur + 1)) { bgMask[cur + 1] = 1; q[qt++] = cur + 1; }
+      if (cy > 0     && !bgMask[cur - S] && isDarkBg(cur - S)) { bgMask[cur - S] = 1; q[qt++] = cur - S; }
+      if (cy < S - 1 && !bgMask[cur + S] && isDarkBg(cur + S)) { bgMask[cur + S] = 1; q[qt++] = cur + S; }
+    }
+
+    // 2. 边缘 2px 柔化消黑边（去紫/黑锯齿，使半透明翼缘自然融入雨雾）
+    const alphaArr = new Uint8Array(N);
+    for (let y = 1; y < S - 1; y++) {
+      for (let x0 = 1; x0 < S - 1; x0++) {
+        const idx = y * S + x0;
+        if (bgMask[idx]) { alphaArr[idx] = 0; continue; }
+        const o = idx * 4;
+        const lum = Math.max(d[o], d[o + 1], d[o + 2]);
+        const nearBg = bgMask[idx - 1] + bgMask[idx + 1] + bgMask[idx - S] + bgMask[idx + S]
+                     + bgMask[idx - S - 1] + bgMask[idx - S + 1] + bgMask[idx + S - 1] + bgMask[idx + S + 1];
+        if (nearBg > 0) {
+          // 紧邻背景的过渡像素按亮度平滑羽化，消除黑边
+          alphaArr[idx] = Math.min(255, Math.max(0, (lum - 12) * 3.4));
+        } else {
+          alphaArr[idx] = lum < 22 ? Math.min(255, lum * 11) : 255;
+        }
+      }
+    }
+
+    // 3. 按人体工学 V 型触角保护区拆分【左翼 / 躯干+触角 / 右翼】
+    const mkCanvas = () => { const cv = document.createElement('canvas'); cv.width = cv.height = S; return cv; };
+    const leftC = mkCanvas(), rightC = mkCanvas(), bodyC = mkCanvas();
+    const lData = sctx.createImageData(S, S), rData = sctx.createImageData(S, S), bData = sctx.createImageData(S, S);
+    const half = S * 0.5;
+    const antY = S * 0.425;
+
+    for (let py = 0; py < S; py++) {
+      for (let px = 0; px < S; px++) {
+        const idx = py * S + px;
+        const a = alphaArr[idx];
+        if (!a) continue;
+        const o = idx * 4;
+        const dx = px - half;
+        const adx = Math.abs(dx);
+        // 上方 V 字区保护细长触角跟随头部不随翅膀乱扇；下方保护金属胸腹中轴
+        const bodyHalfW = py < antY
+          ? (S * 0.034 + (antY - py) * 0.39)
+          : (S * 0.036 * (1 - Math.max(0, (py - S * 0.68)) / (S * 0.25) * 0.35));
+
+        // 翼根羽化过渡带宽度
+        const feather = S * 0.012;
+        let bodyWeight = 0;
+        if (adx <= bodyHalfW - feather) bodyWeight = 1;
+        else if (adx < bodyHalfW + feather) bodyWeight = 1 - (adx - (bodyHalfW - feather)) / (feather * 2);
+
+        if (bodyWeight > 0) {
+          bData.data[o] = d[o]; bData.data[o+1] = d[o+1]; bData.data[o+2] = d[o+2];
+          bData.data[o+3] = Math.round(a * bodyWeight);
+        }
+        const wingWeight = 1 - bodyWeight * 0.85;
+        if (wingWeight > 0.02 && adx > S * 0.018) {
+          const target = dx < 0 ? lData.data : rData.data;
+          target[o] = d[o]; target[o+1] = d[o+1]; target[o+2] = d[o+2];
+          target[o+3] = Math.round(a * wingWeight);
+        }
+      }
+    }
+    leftC.getContext('2d').putImageData(lData, 0, 0);
+    rightC.getContext('2d').putImageData(rData, 0, 0);
+    bodyC.getContext('2d').putImageData(bData, 0, 0);
+    BFLY_RIG.left = leftC;
+    BFLY_RIG.right = rightC;
+    BFLY_RIG.body = bodyC;
+    BFLY_RIG.ready = true;
+  };
+  raw.src = 'hi3d-butterfly-vfx.jpg';
+})();
+
+let W = 0, H = 0, D = 1;
+function resize() {
+  D = Math.min(window.devicePixelRatio || 1, 2);
+  W = c.width = Math.round(innerWidth * D);
+  H = c.height = Math.round(innerHeight * D);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// 数学与缓动工具
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * clamp(t);
+const easeInOut = t => { t = clamp(t); return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; };
+const easeOutCubic = t => 1 - Math.pow(1 - clamp(t), 3);
+const easeInCubic = t => Math.pow(clamp(t), 3);
+
+// 确定性伪随机序列（保证每次播放与抽帧完全可复现）
+let seed = 2126;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// 预生成多层雨水、雾团、浮尘与荧光孢子粒子池
+const RAIN_FAR  = Array.from({length: 220}, () => ({ u: rnd(), v: rnd(), z: 0.3 + rnd() * 0.4 }));
+const RAIN_NEAR = Array.from({length: 110}, () => ({ u: rnd(), v: rnd(), z: 0.75 + rnd() * 0.6 }));
+const MIST_PUFFS = Array.from({length: 18}, () => ({ u: rnd(), v: 0.38 + rnd() * 0.48, r: 0.16 + rnd() * 0.24, sp: 0.012 + rnd() * 0.02, a: 0.06 + rnd() * 0.08 }));
+const SPORES = Array.from({length: 44}, () => ({ ox: (rnd() - 0.5) * 0.14, oy: rnd(), sp: 0.18 + rnd() * 0.28, sz: 1.2 + rnd() * 2.6, ph: rnd() * 6.28 }));
+const SPARK_SEEDS = Array.from({length: 6}, () => ({ ph: rnd() * 10, ang: rnd() * 6.28 }));
+
+// 字幕平滑切换
+let lastSub = '';
+function setSub(html) {
+  if (lastSub === html) return;
+  lastSub = html;
+  if (!html) {
+    subWrap.classList.remove('on');
+  } else {
+    subEl.innerHTML = html;
+    subWrap.classList.add('on');
+  }
+}
+
+// 绘制带焦点缩放与微倾角的底图，并返回图上归一化坐标 (u,v) -> 屏幕坐标映射函数
+function drawPlate(img, scale, fx, fy, rot = 0) {
+  if (!img.complete || !img.naturalWidth) return (u, v) => [W * u, H * v, 1];
+  const iw0 = img.naturalWidth, ih0 = img.naturalHeight;
+  const k = Math.max(W / iw0, H / ih0) * scale;
+  const iw = iw0 * k, ih = ih0 * k;
+  x.save();
+  x.translate(W / 2, H / 2);
+  if (rot) x.rotate(rot);
+  x.drawImage(img, -iw * fx, -ih * fy, iw, ih);
+  x.restore();
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  return (u, v) => {
+    const dx = (u - fx) * iw, dy = (v - fy) * ih;
+    return [W / 2 + dx * cos - dy * sin, H / 2 + dx * sin + dy * cos, k];
+  };
+}
+
+// 电影暗角与冷青色胶片调色叠层
+function drawCinemaGrade(vignetteAlpha = 0.58, tint = 'rgba(4, 18, 28, 0.18)') {
+  x.fillStyle = tint;
+  x.fillRect(0, 0, W, H);
+  const g = x.createRadialGradient(W / 2, H * 0.48, H * 0.26, W / 2, H / 2, H * 0.92);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(0.7, `rgba(0,4,10,${vignetteAlpha * 0.45})`);
+  g.addColorStop(1, `rgba(0,2,6,${vignetteAlpha})`);
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, H);
+}
+
+// 顶部/底部遥测 HUD（严格位于遮幅边缘内侧安全区，绝不与按钮碰撞）
+function drawTelemetry(tagLeft, tagRight, tGlobal, recRed = false) {
+  const topY = H * 0.07 + 24 * D;
+  const botY = H * 0.93 - 14 * D;
+  x.save();
+  x.font = `${12 * D}px "Courier New", monospace`;
+  x.textBaseline = 'middle';
+
+  // 左上角遥测状态
+  let lx = 26 * D;
+  if (recRed) {
+    const blink = Math.sin(tGlobal * 7) > -0.2;
+    if (blink) {
+      x.fillStyle = '#ff3344';
+      x.shadowColor = '#ff2233';
+      x.shadowBlur = 10 * D;
+      x.beginPath();
+      x.arc(lx + 5 * D, topY, 4.5 * D, 0, Math.PI * 2);
+      x.fill();
+      x.shadowBlur = 0;
+    }
+    lx += 16 * D;
+  }
+  x.fillStyle = 'rgba(115, 230, 255, 0.82)';
+  x.fillText(tagLeft, lx, topY);
+
+  // 右下角时间码与坐标
+  x.textAlign = 'right';
+  x.fillStyle = 'rgba(115, 230, 255, 0.62)';
+  x.fillText(`${tagRight}  //  T+${tGlobal.toFixed(2)}s`, W - 26 * D, botY);
+
+  // 细微四角取景刻度线
+  x.strokeStyle = 'rgba(95, 225, 255, 0.28)';
+  x.lineWidth = 1.2 * D;
+  const m = 18 * D, cLen = 14 * D, y0 = H * 0.07 + 10 * D, y1 = H * 0.93 - 10 * D;
+  x.beginPath();
+  x.moveTo(m, y0 + cLen); x.lineTo(m, y0); x.lineTo(m + cLen, y0);
+  x.moveTo(W - m - cLen, y0); x.lineTo(W - m, y0); x.lineTo(W - m, y0 + cLen);
+  x.moveTo(m, y1 - cLen); x.lineTo(m, y1); x.lineTo(m + cLen, y1);
+  x.moveTo(W - m - cLen, y1); x.lineTo(W - m, y1); x.lineTo(W - m, y1 - cLen);
+  x.stroke();
+  x.restore();
+}
+
+// 双层景深雨丝渲染
+function drawRain(t, intensity = 1, windX = -0.14) {
+  x.save();
+  // 远景细雨
+  x.strokeStyle = `rgba(155, 210, 240, ${0.14 * intensity})`;
+  x.lineWidth = 0.9 * D;
+  x.beginPath();
+  for (const r of RAIN_FAR) {
+    const sp = 1.15 * r.z;
+    const ry = ((r.v + t * sp) % 1) * H;
+    const rx = ((r.u + t * sp * windX) % 1 + 1) % 1 * W;
+    const len = (14 + r.z * 18) * D;
+    x.moveTo(rx, ry);
+    x.lineTo(rx + len * windX, ry + len);
+  }
+  x.stroke();
+
+  // 近景高速雨丝（带微弱散景感）
+  x.strokeStyle = `rgba(195, 235, 255, ${0.22 * intensity})`;
+  x.lineWidth = 1.6 * D;
+  x.beginPath();
+  for (const r of RAIN_NEAR) {
+    const sp = 1.95 * r.z;
+    const ry = ((r.v + t * sp) % 1) * H;
+    const rx = ((r.u + t * sp * windX * 1.2) % 1 + 1) % 1 * W;
+    const len = (28 + r.z * 34) * D;
+    x.moveTo(rx, ry);
+    x.lineTo(rx + len * windX * 1.2, ry + len);
+  }
+  x.stroke();
+  x.restore();
+}
+
+// 写实微距级三维骨骼振翅赛博蓝闪蝶（左右双翼真透视斜切折展 + 微雕发光电路脉络 + 柔和雾化荧光孢子）
+const butterflyTrail = [];
+function drawCyberButterfly3D(px, py, sizePx, t, bankRad = 0, pitchTilt = 0.62, flapSpeed = 11.8, recordTrail = true) {
+  if (recordTrail) {
+    if (butterflyTrail.length === 0 || Math.hypot(px - butterflyTrail[butterflyTrail.length - 1].x, py - butterflyTrail[butterflyTrail.length - 1].y) > 7 * D) {
+      butterflyTrail.push({
+        x: px + Math.sin(t * 17.3) * sizePx * 0.22,
+        y: py + sizePx * 0.14 + Math.cos(t * 13.1) * sizePx * 0.10,
+        sz: sizePx
+      });
+      if (butterflyTrail.length > 24) butterflyTrail.shift();
+    }
+  }
+
+  // 1. 细腻星尘孢子尾迹 + 柔和雨雾环境漫射光（无中心亮球）
+  x.save();
+  x.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < butterflyTrail.length - 2; i++) {
+    const pt = butterflyTrail[i];
+    const age = (i + 1) / butterflyTrail.length;
+    const dx = Math.cos(t * 2.6 + i * 1.3) * 9 * D * (1 - age);
+    const dy = (1 - age) * 18 * D + Math.sin(t * 3.2 + i) * 4 * D;
+    const r = Math.max(1.0 * D, pt.sz * 0.015 * age);
+    const g = x.createRadialGradient(pt.x + dx, pt.y + dy, 0, pt.x + dx, pt.y + dy, r * 3.2);
+    g.addColorStop(0, `rgba(165, 248, 255, ${0.46 * age * age})`);
+    g.addColorStop(0.45, `rgba(25, 165, 255, ${0.15 * age})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.beginPath();
+    x.arc(pt.x + dx, pt.y + dy, r * 3.2, 0, Math.PI * 2);
+    x.fill();
+  }
+
+  const mistGlow = x.createRadialGradient(px, py, sizePx * 0.06, px, py, sizePx * 0.92);
+  mistGlow.addColorStop(0, 'rgba(35, 190, 255, 0.18)');
+  mistGlow.addColorStop(0.55, 'rgba(12, 85, 185, 0.07)');
+  mistGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = mistGlow;
+  x.beginPath();
+  x.arc(px, py, sizePx * 0.92, 0, Math.PI * 2);
+  x.fill();
+  x.restore();
+
+  if (!BFLY_RIG.ready) return;
+
+  // 2. 真实蝴蝶非对称空气动力学拍翅曲线（上扬呈优雅 V 字折角，下扑舒展滑翔）
+  const rawSin = Math.sin(t * flapSpeed);
+  const flapAngle = rawSin >= 0 ? Math.pow(rawSin, 0.82) * 1.06 : -Math.pow(-rawSin, 1.12) * 0.72;
+  const liftBob = -rawSin * sizePx * 0.05;
+
+  const S = BFLY_RIG.size;
+  const half = S * 0.5;
+  const pivY = BFLY_RIG.pivotY;
+  const hinge = BFLY_RIG.hingeOffset;
+  const drawScale = (sizePx * 1.48) / S;
+
+  x.save();
+  x.translate(px, py + liftBob);
+  x.rotate(bankRad);
+  x.scale(drawScale, drawScale * pitchTilt);
+
+  function renderArticulatedWing(side) {
+    const img = side < 0 ? BFLY_RIG.left : BFLY_RIG.right;
+    const effAngle = flapAngle + side * bankRad * 0.38;
+    const spanScale = Math.max(0.16, Math.cos(effAngle * 0.82));
+    const shearY = -side * Math.sin(flapAngle) * 0.44;
+
+    x.save();
+    x.translate(side * hinge, 0);
+    x.transform(spanScale, shearY, 0, 1, 0, 0);
+
+    x.globalAlpha = 0.96;
+    x.drawImage(img, -half - side * hinge, -pivY);
+
+    x.globalCompositeOperation = 'lighter';
+    x.globalAlpha = 0.22 + 0.16 * spanScale;
+    x.drawImage(img, -half - side * hinge, -pivY);
+    x.restore();
+  }
+
+  if (bankRad >= 0) {
+    renderArticulatedWing(1);
+    x.drawImage(BFLY_RIG.body, -half, -pivY);
+    renderArticulatedWing(-1);
+  } else {
+    renderArticulatedWing(-1);
+    x.drawImage(BFLY_RIG.body, -half, -pivY);
+    renderArticulatedWing(1);
+  }
+
+  x.restore();
+}
+
+// ==================== 分镜 0：轨道档案冷启动 (0.0s ~ 1.3s) ====================
+function renderShot0(t) {
+  const p = clamp(t / 1.3);
+  x.fillStyle = '#01050a';
+  x.fillRect(0, 0, W, H);
+
+  // 水平扫描线展开
+  const lineW = W * easeOutCubic(Math.min(1, p * 1.4)) * 0.68;
+  x.save();
+  x.strokeStyle = `rgba(90, 230, 255, ${(1 - p * 0.6) * 0.8})`;
+  x.shadowColor = '#00d8ff';
+  x.shadowBlur = 14 * D;
+  x.lineWidth = 1.5 * D;
+  x.beginPath();
+  x.moveTo(W / 2 - lineW / 2, H / 2);
+  x.lineTo(W / 2 + lineW / 2, H / 2);
+  x.stroke();
+
+  x.font = `${13 * D}px "Courier New", monospace`;
+  x.fillStyle = `rgba(145, 238, 255, ${Math.sin(p * Math.PI)})`;
+  x.textAlign = 'center';
+  x.fillText('DECRYPTING EARTH ARCHIVE  //  2126.11.08 · FOREST HWY 09', W / 2, H / 2 - 18 * D);
+  x.restore();
+  setSub('');
+}
+
+// ==================== 分镜 1：2126 森林吞没旧城与火星撤离航迹 (1.3s ~ 6.4s) ====================
+function renderShot1(tLocal, tGlobal) {
+  const dur = 5.1;
+  const p = clamp(tLocal / dur);
+  const mapUV = drawPlate(P1, lerp(1.03, 1.17, easeInOut(p)), lerp(0.50, 0.53, p), lerp(0.52, 0.45, easeInOut(p)));
+
+  // 动态层云薄雾横移（赋予画面深邃大气流动感）
+  x.save();
+  x.globalCompositeOperation = 'screen';
+  for (const m of MIST_PUFFS) {
+    const u = ((m.u + tLocal * m.sp) % 1.3) - 0.15;
+    const [mx, my] = [u * W, m.v * H];
+    const rad = m.r * W;
+    const g = x.createRadialGradient(mx, my, 0, mx, my, rad);
+    g.addColorStop(0, `rgba(135, 195, 215, ${m.a})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(mx - rad, my - rad * 0.45, rad * 2, rad * 0.9);
+  }
+
+  // 远方 5 道火星移民火箭尾焰微光闪烁
+  for (const [ru, rv] of [[0.684, 0.238], [0.701, 0.171], [0.722, 0.118], [0.742, 0.168], [0.760, 0.228]]) {
+    const [rx, ry] = mapUV(ru, rv);
+    const flk = 0.65 + 0.35 * Math.sin(tGlobal * 14 + ru * 90);
+    const rg = x.createRadialGradient(rx, ry, 0, rx, ry, 18 * D * flk);
+    rg.addColorStop(0, `rgba(210, 248, 255, ${0.75 * flk})`);
+    rg.addColorStop(0.4, `rgba(80, 195, 255, ${0.28 * flk})`);
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = rg;
+    x.beginPath();
+    x.arc(rx, ry, 18 * D * flk, 0, Math.PI * 2);
+    x.fill();
+  }
+  x.restore();
+
+  drawCinemaGrade(0.56, 'rgba(4, 18, 28, 0.14)');
+  drawTelemetry('ORBITAL FEED // EARTH-SECTOR 07', 'ALT 4.2KM · MARS EXODUS 98.4%', tGlobal, false);
+
+  if (tLocal > 0.45 && tLocal < dur - 0.35) {
+    setSub('公元 <span class="hl">2126</span> 年，98% 的人类已移居火星，<br>森林吞没旧城，地球只剩少数留守者……');
+  } else {
+    setSub('');
+  }
+
+  // 首尾柔滑叠化
+  if (tLocal < 0.7) {
+    x.fillStyle = `rgba(1, 5, 10, ${1 - tLocal / 0.7})`;
+    x.fillRect(0, 0, W, H);
+  }
+}
+
+// ==================== 分镜 2：雨夜 7 号公路 · 跟随蓝闪蝶飞向侧翻勘探车 (6.4s ~ 11.6s) ====================
+function renderShot2(tLocal, tGlobal) {
+  const dur = 5.2;
+  const p = clamp(tLocal / dur);
+  const ep = easeInOut(p);
+
+  // 镜头贴近湿滑路面推进，朝右侧侧翻的 AG-9X 勘探车与公路尽头逼近
+  const roll = Math.sin(tLocal * 1.35) * 0.018;
+  const mapUV = drawPlate(
+    P2,
+    lerp(1.04, 1.52, Math.pow(p, 1.35)),
+    lerp(0.50, 0.58, ep),
+    lerp(0.56, 0.50, ep),
+    roll
+  );
+
+  // 侧翻勘探车（图右侧 u≈0.72, v≈0.53）动态反重力蓝色电弧放电 + 湿路面红蓝倒影脉冲
+  const [wx, wy, wk] = mapUV(0.72, 0.52);
+  x.save();
+  x.globalCompositeOperation = 'lighter';
+  const arcPulse = Math.sin(tGlobal * 23) * Math.cos(tGlobal * 11) > 0.15 ? (0.6 + 0.4 * Math.sin(tGlobal * 37)) : 0.12;
+  const agGlow = x.createRadialGradient(wx, wy, 0, wx, wy, 150 * D * arcPulse);
+  agGlow.addColorStop(0, `rgba(95, 235, 255, ${0.42 * arcPulse})`);
+  agGlow.addColorStop(0.5, `rgba(25, 130, 255, ${0.18 * arcPulse})`);
+  agGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = agGlow;
+  x.beginPath();
+  x.arc(wx, wy, 150 * D * arcPulse, 0, Math.PI * 2);
+  x.fill();
+
+  // 绘制跳跃电弧折线
+  if (arcPulse > 0.35) {
+    x.strokeStyle = `rgba(175, 248, 255, ${arcPulse * 0.85})`;
+    x.lineWidth = 1.5 * D;
+    for (let s = 0; s < 3; s++) {
+      let ax = wx + Math.cos(tGlobal * 9 + s * 2.1) * 38 * D;
+      let ay = wy - 18 * D + Math.sin(tGlobal * 7 + s) * 22 * D;
+      x.beginPath();
+      x.moveTo(ax, ay);
+      for (let seg = 0; seg < 5; seg++) {
+        ax += Math.sin(tGlobal * 41 + seg * 3.7 + s) * 14 * D;
+        ay += Math.cos(tGlobal * 33 + seg * 2.3 + s) * 11 * D;
+        x.lineTo(ax, ay);
+      }
+      x.stroke();
+    }
+  }
+
+  // 红色尾灯在积水路面上的呼吸倒影
+  const [tx, ty] = mapUV(0.67, 0.65);
+  const redPulse = 0.55 + 0.45 * Math.sin(tGlobal * 6.5);
+  const rg = x.createRadialGradient(tx, ty, 0, tx, ty, 95 * D);
+  rg.addColorStop(0, `rgba(255, 48, 36, ${0.26 * redPulse})`);
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = rg;
+  x.beginPath();
+  x.arc(tx, ty, 95 * D, 0, Math.PI * 2);
+  x.fill();
+  x.restore();
+
+  // 雨幕层 1（蝴蝶后方）
+  drawRain(tGlobal, 1.05, -0.15);
+
+  // 赛博蓝闪蝶三维飞行轨迹：从前景左下掠入 -> 巡航公路中央 -> 最后 0.55s 回旋扑向镜头完成青光转场（Match-Cut）
+  let bx, by, bSize, bank, pitch;
+  if (p < 0.84) {
+    const fp = p / 0.84;
+    const efp = easeOutCubic(fp);
+    bx = lerp(W * 0.16, W * 0.53, efp) + Math.sin(tLocal * 2.2) * W * 0.048;
+    by = lerp(H * 0.72, H * 0.46, efp) + Math.cos(tLocal * 3.1) * H * 0.032;
+    bSize = H * lerp(0.26, 0.135, fp);
+    bank = Math.cos(tLocal * 2.2) * 0.28 + 0.14;
+    pitch = lerp(0.66, 0.52, fp);
+  } else {
+    // 终段特写掠镜（与下一镜巡警肩头蝴蝶形成视觉动作顺接）
+    const sp = easeInCubic((p - 0.84) / 0.16);
+    bx = lerp(W * 0.53, W * 0.38, sp);
+    by = lerp(H * 0.46, H * 0.52, sp);
+    bSize = H * lerp(0.135, 0.46, sp);
+    bank = lerp(0.14, -0.22, sp);
+    pitch = lerp(0.52, 0.78, sp);
+  }
+
+  // 湿滑沥青路面上的蓝闪蝶微弱倒影
+  if (p < 0.86) {
+    x.save();
+    x.globalCompositeOperation = 'lighter';
+    const refY = Math.min(H * 0.92, by + H * 0.22);
+    const refG = x.createRadialGradient(bx, refY, 0, bx, refY, bSize * 0.85);
+    refG.addColorStop(0, 'rgba(40, 195, 255, 0.22)');
+    refG.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = refG;
+    x.scale(1, 0.38);
+    x.beginPath();
+    x.arc(bx, refY / 0.38, bSize * 0.85, 0, Math.PI * 2);
+    x.fill();
+    x.restore();
+  }
+
+  drawCyberButterfly3D(bx, by, bSize, tGlobal, bank, pitch, 14.0, true);
+  drawCinemaGrade(0.54, 'rgba(2, 14, 24, 0.12)');
+  drawTelemetry('TRACKING // MORPHO-CYB 01', 'FOREST HWY 09 · AG-9X WRECK DETECTED', tGlobal, false);
+
+  if (tLocal > 0.35 && tLocal < dur - 0.45) {
+    setSub('清晨 <span class="warn">04:18</span>，地球 7 号森林公路，<br>一场反重力勘探车事故刚刚发生。');
+  } else {
+    setSub('');
+  }
+
+  // 动作顺接青蓝柔光闪切
+  if (p > 0.90) {
+    const fa = easeInCubic((p - 0.90) / 0.10);
+    x.fillStyle = `rgba(55, 205, 255, ${fa * 0.42})`;
+    x.fillRect(0, 0, W, H);
+  }
+}
+
+// ==================== 分镜 3：蓝闪蝶落肩 · 锁定胸口执法记录仪 (11.6s ~ 15.0s) ====================
+function renderShot3(tLocal, tGlobal) {
+  const dur = 3.4;
+  const p = clamp(tLocal / dur);
+  const ep = easeInOut(p);
+
+  // 克制推进（最大仅 1.26 倍，彻底杜绝原片头放大 28 倍导致的马赛克糊片！）
+  const scale = lerp(1.04, 1.26, ep);
+  const fx = lerp(0.47, 0.56, easeInOut(clamp((tLocal - 0.8) / 2.4)));
+  const fy = lerp(0.49, 0.62, easeInOut(clamp((tLocal - 0.8) / 2.4)));
+  const tilt = lerp(0, -0.018, ep);
+  const mapUV = drawPlate(P3, scale, fx, fy, tilt);
+
+  // 1. 背景警车红蓝爆闪漫反射氛围光（让静态照片瞬间活起来）
+  x.save();
+  x.globalCompositeOperation = 'lighter';
+  const [pxCar, pyCar] = mapUV(0.13, 0.58);
+  const isRed = Math.sin(tGlobal * 8.5) > 0;
+  const strobe = 0.45 + 0.55 * Math.abs(Math.sin(tGlobal * 17));
+  const carG = x.createRadialGradient(pxCar, pyCar, 0, pxCar, pyCar, H * 0.42);
+  carG.addColorStop(0, isRed ? `rgba(255, 42, 58, ${0.22 * strobe})` : `rgba(38, 125, 255, ${0.26 * strobe})`);
+  carG.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = carG;
+  x.fillRect(0, 0, W, H);
+
+  // 2. 肩头蓝闪蝶（u=0.355, v=0.535）呼吸生物荧光 + 飘升荧光孢子微粒
+  const [sx, sy] = mapUV(0.355, 0.535);
+  const wingBreath = 0.62 + 0.38 * Math.sin(tGlobal * 4.2);
+  const bGlow = x.createRadialGradient(sx, sy, 0, sx, sy, H * 0.22);
+  bGlow.addColorStop(0, `rgba(70, 235, 255, ${0.34 * wingBreath})`);
+  bGlow.addColorStop(0.45, `rgba(20, 140, 255, ${0.14 * wingBreath})`);
+  bGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = bGlow;
+  x.beginPath();
+  x.arc(sx, sy, H * 0.22, 0, Math.PI * 2);
+  x.fill();
+
+  for (const sp of SPORES) {
+    const life = (sp.oy + tLocal * sp.sp) % 1;
+    const spX = sx + (sp.ox + Math.sin(tGlobal * 2.4 + sp.ph) * 0.025) * W;
+    const spY = sy - life * H * 0.24;
+    const alpha = Math.sin(life * Math.PI) * 0.78;
+    x.fillStyle = `rgba(145, 248, 255, ${alpha})`;
+    x.beginPath();
+    x.arc(spX, spY, sp.sz * D * (1 - life * 0.4), 0, Math.PI * 2);
+    x.fill();
+  }
+
+  // 3. 胸口执法记录仪镜头（u=0.655, v=0.880）红光唤醒脉冲 + 战术对焦锁定框
+  const [cx, cy] = mapUV(0.655, 0.880);
+  const recOn = clamp((tLocal - 0.7) / 1.4);
+  const recPulse = (0.4 + 0.6 * recOn) * (0.72 + 0.28 * Math.sin(tGlobal * 10));
+  const cg = x.createRadialGradient(cx, cy, 0, cx, cy, H * (0.08 + 0.09 * recOn));
+  cg.addColorStop(0, `rgba(255, 55, 65, ${0.72 * recPulse})`);
+  cg.addColorStop(0.45, `rgba(255, 20, 35, ${0.25 * recPulse})`);
+  cg.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = cg;
+  x.beginPath();
+  x.arc(cx, cy, H * 0.17, 0, Math.PI * 2);
+  x.fill();
+  x.restore();
+
+  // 战术光学锁定准星收缩对准记录仪镜头（在后半段字幕淡出后亮起，避免与字幕重叠）
+  if (tLocal > 1.95) {
+    const lp = easeOutCubic(clamp((tLocal - 1.95) / 1.1));
+    const boxR = lerp(88, 42, lp) * D;
+    x.save();
+    x.translate(cx, cy);
+    x.strokeStyle = `rgba(110, 240, 255, ${lp * 0.9})`;
+    x.lineWidth = 1.6 * D;
+    const bl = 13 * D;
+    for (const [qx, qy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+      x.beginPath();
+      x.moveTo(qx * boxR, qy * (boxR - bl));
+      x.lineTo(qx * boxR, qy * boxR);
+      x.lineTo(qx * (boxR - bl), qy * boxR);
+      x.stroke();
+    }
+    x.font = `${11 * D}px "Courier New", monospace`;
+    x.fillStyle = `rgba(255, 115, 125, ${lp})`;
+    x.textAlign = 'center';
+    x.fillText('● LINKING BODYCAM U-7741', 0, -boxR - 10 * D);
+    x.restore();
+  }
+
+  drawRain(tGlobal, 0.82, -0.11);
+  drawCinemaGrade(0.52, 'rgba(2, 12, 22, 0.10)');
+  drawTelemetry('BODYCAM U-7741 // OFFICER P-2126', 'OPTICAL LINK STANDBY', tGlobal, tLocal > 0.9);
+
+  if (tLocal > 0.22 && tLocal < 2.05) {
+    setSub('一只赛博蓝闪蝶停驻在巡警肩头，<br>第一视角<span class="hl">执法记录仪</span>正在接入现场……');
+  } else {
+    setSub('');
+  }
+
+  // 开场承接上一镜的青光消散
+  if (tLocal < 0.38) {
+    x.fillStyle = `rgba(55, 205, 255, ${(1 - tLocal / 0.38) * 0.38})`;
+    x.fillRect(0, 0, W, H);
+  }
+}
+
+// ==================== 分镜 4：4K 矢量光学镜头机械光圈开机转场 (15.0s ~ 17.2s) ====================
+function renderShot4LensBoot(tLocal, tGlobal) {
+  const dur = 2.2;
+  const p = clamp(tLocal / dur);
+  setSub('');
+
+  // 前 0.7s 从第三镜背景平滑压暗聚焦到屏幕中心的精密光学镜头总成
+  if (p < 0.45) {
+    const bp = p / 0.45;
+    drawPlate(P3, lerp(1.26, 1.42, bp), lerp(0.56, 0.64, bp), lerp(0.62, 0.82, bp), -0.018);
+    x.fillStyle = `rgba(2, 6, 12, ${lerp(0.25, 0.94, easeInOut(bp))})`;
+    x.fillRect(0, 0, W, H);
+  } else {
+    x.fillStyle = '#02060c';
+    x.fillRect(0, 0, W, H);
+  }
+
+  const cx = W / 2, cy = H / 2;
+  const baseR = Math.min(W, H) * lerp(0.18, 0.56, easeInOut(clamp(p * 1.25)));
+  const irisOpen = easeInCubic(clamp((p - 0.36) / 0.56)); // 光圈叶片在后半段旋开直至全屏贯通
+
+  x.save();
+  x.translate(cx, cy);
+
+  // 1. 外圈战术金属镜筒与刻度环（始终 100% 矢量锐利，无任何像素模糊）
+  const ringAlpha = clamp(p * 3.2) * (1 - clamp((p - 0.84) / 0.16));
+  if (ringAlpha > 0.01) {
+    x.globalAlpha = ringAlpha;
+
+    // 镜筒外环阴影与金属渐变
+    const barrelG = x.createRadialGradient(0, 0, baseR * 0.62, 0, 0, baseR * 1.18);
+    barrelG.addColorStop(0, 'rgba(6, 18, 28, 0.95)');
+    barrelG.addColorStop(0.72, 'rgba(18, 34, 46, 0.96)');
+    barrelG.addColorStop(0.92, 'rgba(8, 14, 20, 0.98)');
+    barrelG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    x.fillStyle = barrelG;
+    x.beginPath();
+    x.arc(0, 0, baseR * 1.18, 0, Math.PI * 2);
+    x.fill();
+
+    // 旋转精密刻度线
+    x.save();
+    x.rotate(p * 0.65);
+    x.strokeStyle = 'rgba(100, 228, 255, 0.42)';
+    x.lineWidth = 1.4 * D;
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      const r0 = baseR * (i % 6 === 0 ? 0.88 : 0.92);
+      const r1 = baseR * 0.96;
+      x.beginPath();
+      x.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      x.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      x.stroke();
+    }
+    x.restore();
+
+    // 红色激光 REC 导光环
+    x.strokeStyle = 'rgba(255, 52, 72, 0.9)';
+    x.shadowColor = '#ff2244';
+    x.shadowBlur = 18 * D;
+    x.lineWidth = 2.6 * D;
+    x.beginPath();
+    x.arc(0, 0, baseR * 0.83, -Math.PI * 0.35 + p * 1.8, Math.PI * 1.15 + p * 1.8);
+    x.stroke();
+    x.shadowBlur = 0;
+
+    // 镀膜光学镜片冷青紫反光
+    const coatG = x.createLinearGradient(-baseR * 0.6, -baseR * 0.6, baseR * 0.6, baseR * 0.6);
+    coatG.addColorStop(0, 'rgba(40, 210, 255, 0.18)');
+    coatG.addColorStop(0.5, 'rgba(12, 24, 48, 0.06)');
+    coatG.addColorStop(1, 'rgba(255, 55, 95, 0.16)');
+    x.fillStyle = coatG;
+    x.beginPath();
+    x.arc(0, 0, baseR * 0.78, 0, Math.PI * 2);
+    x.fill();
+
+    // 8 片精密机械光圈叶片（随 irisOpen 旋转退开）
+    const holeR = baseR * lerp(0.10, 0.82, irisOpen);
+    const bladeOuter = baseR * 0.79;
+    x.save();
+    x.beginPath();
+    x.arc(0, 0, bladeOuter, 0, Math.PI * 2);
+    x.clip();
+    for (let i = 0; i < 8; i++) {
+      x.save();
+      x.rotate((i / 8) * Math.PI * 2 + irisOpen * 0.75);
+      x.fillStyle = i % 2 === 0 ? '#0b151e' : '#0e1b26';
+      x.strokeStyle = 'rgba(110, 225, 255, 0.32)';
+      x.lineWidth = 1.2 * D;
+      x.beginPath();
+      x.moveTo(holeR, -bladeOuter * 0.18);
+      x.lineTo(bladeOuter * 1.1, -bladeOuter * 0.42);
+      x.lineTo(bladeOuter * 1.1, bladeOuter * 0.65);
+      x.lineTo(holeR * 0.72, bladeOuter * 0.52);
+      x.closePath();
+      x.fill();
+      x.stroke();
+      x.restore();
+    }
+    x.restore();
+
+    // 传感器中心青白开机光核（随光圈打开点亮全屏，无缝衔接到第一人称执法记录仪 HUD）
+    const coreR = Math.max(8 * D, holeR * 1.25);
+    const coreG = x.createRadialGradient(0, 0, 0, 0, 0, coreR);
+    coreG.addColorStop(0, `rgba(225, 252, 255, ${0.45 + 0.55 * irisOpen})`);
+    coreG.addColorStop(0.45, `rgba(60, 220, 255, ${0.35 + 0.45 * irisOpen})`);
+    coreG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    x.globalCompositeOperation = 'lighter';
+    x.fillStyle = coreG;
+    x.beginPath();
+    x.arc(0, 0, coreR, 0, Math.PI * 2);
+    x.fill();
+    x.globalCompositeOperation = 'source-over';
+  }
+  x.restore();
+
+  // 执法记录仪 HUD 自检文字与扫描线同步
+  const hudAlpha = clamp((p - 0.12) / 0.25) * (1 - clamp((p - 0.88) / 0.12));
+  if (hudAlpha > 0.02) {
+    x.save();
+    x.font = `${13 * D}px "Courier New", monospace`;
+    x.textAlign = 'center';
+    x.fillStyle = `rgba(155, 245, 255, ${hudAlpha})`;
+    x.fillText('● REC  BODYCAM U-7741  //  OPTICAL FEED ONLINE', W / 2, H * 0.84);
+    x.font = `${11 * D}px "Courier New", monospace`;
+    x.fillStyle = `rgba(255, 210, 110, ${hudAlpha * 0.85})`;
+    x.fillText('2126-11-08 04:18:02  ·  GPS 47.3°N 121.6°W  ·  SENSOR SYNC 100%', W / 2, H * 0.84 + 20 * D);
+    x.restore();
+  }
+
+  // 终帧传感器快门闪白切入 3D 现场
+  if (p > 0.82) {
+    const flashA = Math.sin(clamp((p - 0.82) / 0.18) * Math.PI);
+    x.fillStyle = `rgba(185, 245, 255, ${flashA * 0.75})`;
+    x.fillRect(0, 0, W, H);
+  }
+}
+
+// ==================== 总时间轴调度（共 17.2 秒，自然从容不仓促） ====================
+const TOTAL_DUR = 17.2;
+let t0 = null, done = false;
+
+function frame(now) {
+  if (done) return;
+  if (t0 == null) t0 = now;
+  const t = (now - t0) / 1000;
+
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, W, H);
+
+  if (t < 1.3) {
+    renderShot0(t);
+  } else if (t < 6.4) {
+    renderShot1(t - 1.3, t);
+  } else if (t < 11.6) {
+    renderShot2(t - 6.4, t);
+  } else if (t < 15.0) {
+    if (butterflyTrail.length) butterflyTrail.length = 0;
+    renderShot3(t - 11.6, t);
+  } else if (t < TOTAL_DUR) {
+    renderShot4LensBoot(t - 15.0, t);
+  } else {
+    return enter();
+  }
+
+  requestAnimationFrame(frame);
+}
+
+// 打开标题屏时即在后台静默预载 3D 现场（暂停其渲染循环不占显卡，片头结束或点跳过即可 0 秒直入！）
+let gamePreloaded = false;
+function preloadGame() {
+  if (gamePreloaded) return;
+  gamePreloaded = true;
+  const g = document.getElementById('game');
+  fetch(GAME_URL, { method: 'HEAD' })
+    .then(r => {
+      if (!r.ok) throw 0;
+      g.innerHTML = `<iframe id="gameFrame" src="${GAME_URL}?preload=1" allow="fullscreen"></iframe>`;
+    })
+    .catch(() => { gamePreloaded = false; });
+}
+
+function enter() {
+  if (done) return;
+  done = true;
+  document.body.classList.remove('in-intro');
+  setSub('');
+  document.getElementById('ui').style.display = 'none';
+  const startEl = document.getElementById('start');
+  if (startEl) startEl.remove();
+
+  try {
+    let v = bgm.volume;
+    const iv = setInterval(() => {
+      v = Math.max(0.7, v - 0.05);
+      bgm.volume = v;
+      if (v <= 0.7) clearInterval(iv);
+    }, 120);
+  } catch (e) {}
+
+  const g = document.getElementById('game');
+  g.classList.add('active');
+  const existing = document.getElementById('gameFrame');
+  if (existing) {
+    const activate = () => {
+      existing.focus();
+      try {
+        existing.contentWindow.focus();
+        existing.contentWindow.postMessage({ type: 'activateGame' }, '*');
+      } catch (e) {}
+    };
+    activate();
+    setTimeout(activate, 120);
+    return;
+  }
+  fetch(GAME_URL, { method: 'HEAD' })
+    .then(r => {
+      if (!r.ok) throw 0;
+      g.innerHTML = `<iframe id="gameFrame" src="${GAME_URL}" allow="fullscreen"></iframe>`;
+      const gf = document.getElementById('gameFrame');
+      gf.onload = () => { gf.focus(); gf.contentWindow && gf.contentWindow.focus(); };
+    })
+    .catch(() => {
+      g.innerHTML = '<div style="display:flex;height:100%;align-items:center;justify-content:center;flex-direction:column;gap:16px;letter-spacing:.15em"><div style="color:#f33">● REC 执法记录仪已启动</div><div style="opacity:.7">未找到游戏入口 hi3d-game.html，请将游戏文件放在本页同目录。</div></div>';
+    });
+}
+
+// 支持 ?t=秒数 定点抽帧预览与调试
+const QT = parseFloat(new URLSearchParams(location.search).get('t'));
+if (!isNaN(QT)) {
+  document.getElementById('start').remove();
+  t0 = performance.now() - QT * 1000;
+  requestAnimationFrame(frame);
+} else {
+  setTimeout(preloadGame, 120);
+}
+
+document.getElementById('start') && (document.getElementById('start').onclick = e => {
+  const el = e.currentTarget;
+  el.style.opacity = '0';
+  setTimeout(() => el.remove(), 450);
+  requestAnimationFrame(frame);
+});
+document.getElementById('skip').onclick = enter;
+
+// 全程不断流背景音乐控制与跨 iframe 键盘焦点同步
+const bgm = document.getElementById('bgm');
+const mb = document.getElementById('mute');
+bgm.volume = 1;
+let bgmOn = false;
+function playBgm() { bgmOn = true; if (bgm.paused) bgm.play().catch(() => {}); }
+bgm.addEventListener('pause', () => { if (bgmOn) setTimeout(playBgm, 50); });
+bgm.addEventListener('ended', () => { bgm.currentTime = 0; playBgm(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) playBgm(); });
+setInterval(() => { if (bgmOn && bgm.paused) playBgm(); }, 1000);
+window.addEventListener('focus', playBgm);
+
+mb.onclick = () => {
+  bgm.muted = !bgm.muted;
+  playBgm();
+  mb.textContent = bgm.muted ? '♪ 音乐 关' : '♪ 音乐 开';
+  mb.blur();
+  const gf = document.getElementById('gameFrame');
+  if (gf && gf.contentWindow) gf.contentWindow.focus();
+};
+
+document.getElementById('start') && document.getElementById('start').addEventListener('click', playBgm);
+addEventListener('pointerdown', playBgm, { once: true });
+
+window.addEventListener('keydown', e => {
+  if (done && e.code === 'Space') {
+    const gf = document.getElementById('gameFrame');
+    if (gf && gf.contentWindow) {
+      e.preventDefault();
+      gf.contentWindow.postMessage({ type: 'outerSpace' }, '*');
+    }
+  }
+});
+
+window.addEventListener('message', e => {
+  if (!e.data) return;
+  if (e.data.bgmVolume != null) bgm.volume = e.data.bgmVolume;
+  if (e.data.type === 'restartAll') location.reload();
+});
+</script>
+</body>
+</html>
